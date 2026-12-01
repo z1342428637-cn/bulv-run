@@ -1,0 +1,547 @@
+// Full Two-Stage Max-Performance Roadmap ("高强科学拉满版"):
+// Stage A: 15-week Half Marathon (2027-02-28 Nanjing Xianlin 21.1km, target 1:45~1:52)
+// Stage B: 2027 Autumn Full Marathon (42.195km, target 3:35~3:50)
+// Anchored to Wednesday 2026-11-18 (Week 1 ramp-in) -> Week 2 Mon 2026-11-23 ... Week 15 Sun 2027-02-28
+
+export const HR_ZONES = [
+  { zone: 'Z1', name: '恢复热身', range: '≤ 134 bpm', color: '#64748B', desc: '慢走 / 热身冷身' },
+  { zone: 'Z2', name: '轻松有氧（主力）', range: '135 ~ 152 bpm', color: '#0D9488', desc: '能说完整句子，占80%跑量' },
+  { zone: 'Z3', name: '稳态有氧', range: '153 ~ 166 bpm', color: '#2563EB', desc: '微微费力但节奏清晰' },
+  { zone: 'Z4', name: '次阈值', range: '167 ~ 175 bpm', color: '#D97706', desc: '乳酸阈值过渡区' },
+  { zone: 'Z5', name: '乳酸阈值 / 间歇', range: '176 ~ 190 bpm', color: '#EA580C', desc: '阶段二/三质量课区间' },
+];
+
+export const DEFAULT_STRENGTH_EXERCISES = [
+  {
+    id: 'eccentric-calf',
+    name: '离心提踵',
+    target: '护跟腱 · 防小腿痛',
+    sets: 3,
+    lightSets: 2,
+    repsText: '12~15 次',
+    mode: 'reps',
+    workSeconds: 0,
+    restSeconds: 45,
+    cue: '前脚掌垫高，2 秒踮起，用 3~4 秒极慢下放脚跟。累了用双脚，轻松改单脚。',
+  },
+  {
+    id: 'tibialis-raise',
+    name: '靠墙勾脚尖',
+    target: '胫骨前肌 · 防骨膜炎',
+    sets: 3,
+    lightSets: 2,
+    repsText: '15~20 次',
+    mode: 'reps',
+    workSeconds: 0,
+    restSeconds: 40,
+    cue: '后背贴墙，脚跟离墙约 30cm，用力向上勾起脚尖，顶峰停 1 秒，做到小腿前侧微酸。',
+  },
+  {
+    id: 'glute-bridge',
+    name: '臀桥 / 单腿臀桥',
+    target: '激活臀肌 · 给膝盖减压',
+    sets: 3,
+    lightSets: 2,
+    repsText: '15 次',
+    mode: 'reps',
+    workSeconds: 0,
+    restSeconds: 45,
+    cue: '仰卧屈膝顶髋至肩-髋-膝成直线，顶峰夹紧臀部停 1 秒再慢放，注意别用腰硬顶。',
+  },
+  {
+    id: 'split-squat',
+    name: '徒手弓箭步 / 分腿蹲',
+    target: '单腿稳定 · 防膝内扣',
+    sets: 3,
+    lightSets: 1,
+    repsText: '每侧 10 次',
+    mode: 'reps',
+    workSeconds: 0,
+    restSeconds: 60,
+    cue: '前后分腿慢速下蹲至后膝接近地面，全程盯住前膝对准脚尖方向，不要往里扣。',
+  },
+  {
+    id: 'plank',
+    name: '平板支撑',
+    target: '稳核心 · 防后程塌腰',
+    sets: 3,
+    lightSets: 2,
+    repsText: '45 秒',
+    mode: 'timed',
+    workSeconds: 45,
+    restSeconds: 45,
+    cue: '肘支撑，收紧腹部与臀部，身体保持一条直线，正常匀速呼吸不要憋气。',
+  },
+];
+
+// Helper to add days to YYYY-MM-DD safely in local calendar math
+export function addDays(dateStr, offset) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, m - 1, d + offset);
+  const yy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+export function getTodayStr() {
+  const now = new Date();
+  const yy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+const WEEKDAY_CN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+export function formatDateCN(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return {
+    full: `${y}年${m}月${d}日`,
+    short: `${m}/${d}`,
+    md: `${m}月${d}日`,
+    weekday: WEEKDAY_CN[dt.getDay()],
+    dayOfWeek: dt.getDay(),
+  };
+}
+
+// Week templates: days offset from Monday of each week (0=Mon..6=Sun), except Week 1 starts Wed 2026-11-18
+const WEEK_SPECS = [
+  {
+    week: 1,
+    phase: '阶段一 · 组织适应',
+    isDeload: false,
+    plannedKm: 11.0,
+    startOffsetFromStartDate: 0, // Wed 2026-11-18
+    days: [
+      {
+        offset: 0, // Wed 11-18
+        type: 'run',
+        title: 'W1-D1 轻松适应跑',
+        distanceKm: 3.0,
+        hrZone: 'Z2 · 135~152 bpm',
+        paceRef: '6:10~6:50 /km',
+        steps: ['热身 300m（Z1 慢走/极慢跑）', '主段 2.4km（严格控心率 135~152 bpm）', '冷身 300m（Z1 慢跑+走）'],
+        note: '第1周刻意不加加速跑，先让跟腱与膝盖温和适应落地冲击。',
+      },
+      {
+        offset: 1, // Thu 11-19
+        type: 'strength',
+        title: '下肢防伤力量 15分钟',
+        distanceKm: 0,
+        hrZone: '徒手力量 + 拉伸',
+        paceRef: '约 15~20 分钟',
+        steps: ['离心提踵 3×12~15', '靠墙勾脚尖 3×15~20', '臀桥 3×15', '弓箭步 3×10/侧', '平板支撑 3×45s'],
+        note: '可选加 30 分钟低冲击交叉有氧（单车/椭圆机/快走，心率 125~142 bpm）。',
+      },
+      {
+        offset: 2, // Fri 11-20
+        type: 'run',
+        title: 'W1-D2 轻松有氧跑',
+        distanceKm: 3.5,
+        hrZone: 'Z2 · 135~152 bpm',
+        paceRef: '6:10~6:50 /km',
+        steps: ['热身 300m（Z1）', '主段 2.9km（Z2 135~152 bpm，心率高就快走降心率）', '冷身 300m（Z1）'],
+        note: '到了 3.5km 即使觉得很轻松也要果断停表，保护软组织。',
+      },
+      {
+        offset: 3, // Sat 11-21
+        type: 'rest',
+        title: '彻底休跑恢复日',
+        distanceKm: 0,
+        hrZone: '完全休息 / 轻拉伸',
+        paceRef: '睡眠 ≥ 7.5 小时',
+        steps: ['小腿腓肠肌与比目鱼肌拉伸各 60s', '大腿前侧与臀部拉伸', '控制日常步数，避免暴走攒疲劳'],
+        note: '恢复本身就是训练的一部分，静息心率回落到 50~53 bpm 说明恢复到位。',
+      },
+      {
+        offset: 4, // Sun 11-22
+        type: 'run',
+        title: 'W1-D3 耐力初探长跑',
+        distanceKm: 4.5,
+        hrZone: 'Z2 · 135~152 bpm',
+        paceRef: '6:15~6:55 /km',
+        steps: ['热身 400m（Z1）', '主段 3.7km（Z2 135~152 bpm，尽量选平路匀速）', '冷身 400m（Z1）'],
+        note: '周日早上先看静息心率：≤53 正常跑 4.5km；若 ≥55 或腿沉，缩减到 3.5km。',
+      },
+    ],
+  },
+  {
+    week: 2,
+    phase: '阶段一 · 组织适应',
+    isDeload: false,
+    plannedKm: 13.0,
+    days: [
+      { dow: 1, type: 'rest', title: '周一休跑恢复', distanceKm: 0, hrZone: '休息 / 泡沫轴', paceRef: '10分钟拉伸', steps: ['下肢放松拉伸', '检查小腿胫骨与膝盖有无按压痛'], note: '充分恢复，保持作息。' },
+      { dow: 2, type: 'rest', title: '熬夜补觉休跑日', distanceKm: 0, hrZone: '静息心率 59 · 熔断休息', paceRef: '早睡补回 8 小时+', steps: ['昨晚睡眠偏短且晨起静息心率升至 59 bpm，按零伤病原则主动休跑', '本周课表顺延为周三 / 周五 / 周日隔天跑'], note: '熬夜后不硬顶，睡饱明天再跑收益更高。' },
+      { dow: 3, type: 'run', title: 'W2-D1 轻松跑（护踝加长热身）', distanceKm: 3.5, hrZone: 'Z2 · 135~152 bpm', paceRef: '6:15~6:55 /km', steps: ['跑前快走 3~5 分钟 + 原地绕脚踝各 15 圈', '热身 600m（Z1 极慢跑，前 500m 绝不提速）', '主段 2.6km（Z2 135~152 bpm，松开最上 1~2 格鞋带）', '冷身 300m（Z1 慢跑+走）'], note: '由周二顺延；如晨起静息心率仍偏高或脚腕不适，进一步放慢配速。' },
+      { dow: 4, type: 'strength', title: '下肢防伤力量 15~20分钟（暂免勾脚尖）', distanceKm: 0, hrZone: '护踝 4 动作 + 可选交叉有氧', paceRef: '15~20 分钟', steps: ['离心提踵 3×15（3 秒慢放）', '臀桥 / 单腿臀桥 3×12~15', '徒手弓箭步 3×10/侧', '平板支撑 3×50s（本周暂跳过「靠墙勾脚尖」）'], note: '本周保护脚腕前侧胫骨前肌，暂不做靠墙勾脚尖。' },
+      { dow: 5, type: 'run', title: 'W2-D2 轻松有氧跑', distanceKm: 4.0, hrZone: 'Z2 · 135~152 bpm', paceRef: '6:10~6:50 /km', steps: ['热身 300m（Z1）', '主段 3.4km（Z2 135~152 bpm）', '冷身 300m（Z1）'], note: '留意把慢跑步频维持在 172~180 spm，落地声音越轻越好。' },
+      { dow: 6, type: 'rest', title: '周六休跑恢复', distanceKm: 0, hrZone: '完全休息 / 轻拉伸', paceRef: '为周日长跑蓄力', steps: ['小腿与大腿轻拉伸', '早睡保证充足恢复'], note: '隔天跑节奏，留足体力给明天 5.5km 长跑。' },
+      { dow: 0, type: 'run', title: 'W2-D3 轻松长跑', distanceKm: 5.5, hrZone: 'Z2 · 135~152 bpm', paceRef: '6:15~6:55 /km', steps: ['热身 500m（Z1）', '主段 4.5km（Z2 135~152 bpm，前 2km 故意放慢）', '冷身 500m（Z1）'], note: '平稳突破 5.5km，后半程若心率漂高可走 45 秒再慢跑。' },
+    ],
+  },
+  {
+    week: 3,
+    phase: '阶段一 · 高效打底周',
+    isDeload: false,
+    plannedKm: 21.0,
+    days: [
+      { dow: 1, type: 'rest', title: '周一休跑恢复', distanceKm: 0, hrZone: '休息 / 拉伸', paceRef: '恢复日', steps: ['拉伸放松 + 充足睡眠'], note: '第3周开始叠加零冲击交叉有氧，睡眠 ≥7.5h 是高强度门票。' },
+      { dow: 2, type: 'run', title: 'W3-D1 轻松跑（睡眠<6h取消加速）', distanceKm: 4.0, hrZone: 'Z2 · 135~152 bpm', paceRef: '6:00~6:45 /km', steps: ['轻松跑 3.5~4.0km（Z2 135~152 bpm）', '若前晚睡眠 ≥6h 加跑 4×(18s 加速 + 60s 走休)；睡眠 <6h 严禁加速'], note: '12-01 昨晚仅睡 4.8h，严格执行纯轻松保护跑。' },
+      { dow: 3, type: 'strength', title: '进阶防伤力量 + 40m 交叉有氧（10:00 仙林半马开报）', distanceKm: 0, hrZone: '单腿进阶力量 + Z2交叉', paceRef: '55 分钟总时长', steps: ['单腿离心提踵 3×15 / 靠墙勾脚尖 3×20 / 单腿臀桥 3×12/侧 / 保加利亚蹲 3×10/侧 / 平板 3×60s', '加 40 分钟零冲击交叉有氧（单车/椭圆机/大坡快走 135~152 bpm）', '⏰ 12-02 10:00 抢报 2027 南京仙林半马！'], note: '用零冲击交叉有氧把心肺总容量拉满，同时不磨胫骨骨膜。' },
+      { dow: 4, type: 'run', title: 'W3-D2 轻松跑 + 6×12s 缓坡爆发短冲', distanceKm: 5.0, hrZone: 'Z2 + 6×12s 缓坡', paceRef: '6:00~6:45 /km', steps: ['轻松跑 5.0km（Z2 135~152 bpm）', '找 5%~7% 斜坡做 6×(12s 爆发上坡 + 90s 慢走下坡)'], note: '高功率练臀腿发力且极大降低膝踝落地冲击。' },
+      { dow: 5, type: 'strength', title: '进阶防伤力量 + 45m 零冲击交叉有氧', distanceKm: 0, hrZone: '进阶力量 + Z2 135~152', paceRef: '60 分钟总时长', steps: ['进阶下肢防伤力量 3 组', '45 分钟单车/椭圆机/游泳或大坡度快走（135~152 bpm）'], note: '吃满双练有氧红利。' },
+      { dow: 6, type: 'run', title: 'W3-D3 轻松跑 + 4×15s 加速', distanceKm: 4.5, hrZone: 'Z2 + 4×15s 加速', paceRef: '6:05~6:45 /km', steps: ['轻松跑 4.5km', '4×(15s 轻快加速 + 60s 走休)'], note: '保持轻快高步频。' },
+      { dow: 0, type: 'run', title: 'W3-D4 轻松长跑 7.5km', distanceKm: 7.5, hrZone: 'Z2 · 135~152 bpm', paceRef: '6:05~6:45 /km', steps: ['前 500m 热身', '主段 6.5km 稳在 Z2', '后 500m 冷身'], note: '周跑量首破 21km，跑后充分拉伸小腿前后侧。' },
+    ],
+  },
+  {
+    week: 4,
+    phase: '阶段一 · 主动减量周',
+    isDeload: true,
+    plannedKm: 17.5,
+    days: [
+      { dow: 1, type: 'rest', title: '减量周 · 休跑恢复', distanceKm: 0, hrZone: '深度恢复', paceRef: '早睡 ≥8h', steps: ['全身拉伸 + 泡沫轴放松小腿'], note: '主动减量消化 W3 跑量，下周起正式升级「每周 5 跑」高强结构！' },
+      { dow: 2, type: 'run', title: 'W4-D1 减量轻松跑 + 4×18s 加速', distanceKm: 4.0, hrZone: 'Z2 + 4×18s 加速', paceRef: '6:00~6:40 /km', steps: ['轻松跑 4.0km（Z2）', '4×(18s 轻快加速 + 60s 走休)'], note: '保持神经肌肉弹性。' },
+      { dow: 3, type: 'strength', title: '减量防伤力量 + 35m 交叉有氧', distanceKm: 0, hrZone: '减量 2 组 + Z2交叉', paceRef: '45 分钟', steps: ['力量页切减量 2 组 + 35 分钟零冲击交叉有氧'], note: '保持心肺活跃不积累肌腱疲劳。' },
+      { dow: 4, type: 'run', title: 'W4-D2 减量轻松跑 + 4×10s 缓坡', distanceKm: 4.5, hrZone: 'Z2 + 4×10s 缓坡', paceRef: '6:00~6:45 /km', steps: ['轻松跑 4.5km', '4×(10s 缓坡短冲 + 90s 慢走)'], note: '保持发力感。' },
+      { dow: 5, type: 'rest', title: '彻底休跑蓄能', distanceKm: 0, hrZone: '完全休息', paceRef: '恢复日', steps: ['放松拉伸，早睡补觉'], note: '蓄力准备 W5 开启 5 跑节奏。' },
+      { dow: 6, type: 'run', title: 'W4-D3 轻松恢复跑', distanceKm: 3.5, hrZone: 'Z2 · 135~150 bpm', paceRef: '6:10~6:45 /km', steps: ['极轻松跑 3.5km'], note: '腿部应感觉越来越轻盈。' },
+      { dow: 0, type: 'run', title: 'W4-D4 减量长跑 5.5km', distanceKm: 5.5, hrZone: 'Z2 · 135~152 bpm', paceRef: '6:00~6:40 /km', steps: ['轻松跑 5.5km'], note: '适应期收官，若零痛感下周正式拉起强度！' },
+    ],
+  },
+  {
+    week: 5,
+    phase: '阶段二 · 5跑升级与变速',
+    isDeload: false,
+    plannedKm: 27.0,
+    days: [
+      { dow: 1, type: 'rest', title: '休跑 + 可选 40m 零冲击交叉', distanceKm: 0, hrZone: '休息 / Z2单车', paceRef: '恢复日', steps: ['拉伸放松，精力充沛可加 40m 零冲击单车/椭圆机'], note: '正式升级每周 5 跑！严守睡眠 ≥7.5h 铁律。' },
+      { dow: 2, type: 'run', title: 'W5-D1 轻松跑 + 5×18s 加速', distanceKm: 5.0, hrZone: 'Z2 + 5×18s 加速', paceRef: '5:55~6:35 /km', steps: ['轻松跑 5.0km（Z2）', '5×(18s 轻快加速 + 60s 走休)'], note: '步频轻盈紧凑。' },
+      { dow: 3, type: 'run', title: 'W5-D2 极轻松有氧 3.5km + 进阶力量', distanceKm: 3.5, hrZone: 'Z1~Z2 + 单腿进阶力量', paceRef: '6:15~6:50 /km', steps: ['极轻松慢跑 3.5km（心率压在 ≤146 bpm）', '跑后完成进阶防伤力量 3 组'], note: '首次体验周三加跑，全程以放松促循环为主。' },
+      { dow: 4, type: 'run', title: 'W5-D3 法特莱克变速 6.0km（8×1m快/90s慢）', distanceKm: 6.0, hrZone: 'Z2 + 8×1m @ 4:50', paceRef: '快段 4:45~4:55/km', steps: ['热身 1.5km 慢跑', '8 组：1分钟快跑(4:50/km) + 90秒慢跑恢复', '放松 1.0km'], note: '睡眠 <6h 或静息心率 ≥58 时自动降级为轻松跑。' },
+      { dow: 5, type: 'strength', title: '进阶防伤力量 + 45m 零冲击交叉有氧', distanceKm: 0, hrZone: '单腿力量 + Z2 135~152', paceRef: '60 分钟', steps: ['进阶下肢力量 3 组', '45 分钟单车/椭圆机/大坡快走'], note: '为周末背靠背蓄满有氧底座。' },
+      { dow: 6, type: 'run', title: 'W5-D4 轻松恢复跑 4.0km', distanceKm: 4.0, hrZone: 'Z2 · 135~150 bpm', paceRef: '6:10~6:45 /km', steps: ['全程轻松跑 4.0km'], note: '给明天长跑留力。' },
+      { dow: 0, type: 'run', title: 'W5-D5 轻松长跑 8.5km', distanceKm: 8.5, hrZone: 'Z2 · 135~152 bpm', paceRef: '6:00~6:40 /km', steps: ['热身 500m + 主段 7.5km Z2 + 冷身 500m'], note: '平稳完成首次 5 跑周！' },
+    ],
+  },
+  {
+    week: 6,
+    phase: '阶段二 · 阈值解锁与首破10K',
+    isDeload: false,
+    plannedKm: 32.5,
+    days: [
+      { dow: 1, type: 'rest', title: '休跑 + 可选 45m 零冲击交叉', distanceKm: 0, hrZone: '休息 / Z2单车', paceRef: '恢复日', steps: ['小腿拉伸与泡沫轴放松'], note: '本周四正式开启 4:55/km 阈值巡航，周日首破 10K！' },
+      { dow: 2, type: 'run', title: 'W6-D1 轻松跑 + 6×12s 缓坡短冲', distanceKm: 6.0, hrZone: 'Z2 + 6×12s 缓坡', paceRef: '5:55~6:35 /km', steps: ['轻松跑 6.0km（Z2）', '6×(12s 缓坡爆发短冲 + 90s 慢走)'], note: '强化臀部蹬伸与跑姿刚性。' },
+      { dow: 3, type: 'run', title: 'W6-D2 轻松有氧 4.5km + 进阶力量', distanceKm: 4.5, hrZone: 'Z1~Z2 + 单腿进阶力量', paceRef: '6:15~6:50 /km', steps: ['轻松跑 4.5km（≤146 bpm）', '进阶下肢防伤力量 3 组'], note: '保持膝踝稳定。' },
+      { dow: 4, type: 'run', title: 'W6-D3 阈值巡航 7.5km（4×5m T）', distanceKm: 7.5, hrZone: 'T 168~178 bpm', paceRef: '阈值 4:50~5:05/km', steps: ['热身 1.8km', '4 组：5分钟阈值跑(4:50~5:05/km) + 90秒慢跑恢复', '放松 1.0km'], note: '节奏均匀，别把第 1 组冲成 4:25/km 爆掉！' },
+      { dow: 5, type: 'strength', title: '进阶防伤力量 + 50m 零冲击交叉有氧', distanceKm: 0, hrZone: '单腿力量 + Z2 135~152', paceRef: '65 分钟', steps: ['进阶力量 3 组 + 50 分钟零冲击交叉有氧'], note: '排酸同时堆高心肺容量。' },
+      { dow: 6, type: 'run', title: 'W6-D4 轻松恢复跑 4.5km', distanceKm: 4.5, hrZone: 'Z2 · 135~150 bpm', paceRef: '6:10~6:45 /km', steps: ['全程轻松跑 4.5km'], note: '早睡准备明天首次 10K。' },
+      { dow: 0, type: 'run', title: 'W6-D5 首破10km 长跑（末2k M配速）', distanceKm: 10.0, hrZone: 'Z2 + 末2k M', paceRef: '前7.5k Z2 + 末2k 5:15~5:25/km', steps: ['热身 500m + 7.0km 稳态 Z2', '最后 2.0km 切入 M 配速 5:15~5:25/km + 冷身 500m'], note: '首次破 10K 兼带末段加速，跑完做足 10 分钟拉伸！' },
+    ],
+  },
+  {
+    week: 7,
+    phase: '阶段二 · 双节奏与12K突破',
+    isDeload: false,
+    plannedKm: 37.0,
+    days: [
+      { dow: 1, type: 'rest', title: '休跑 + 可选 45m 零冲击交叉', distanceKm: 0, hrZone: '休息 / Z2交叉', paceRef: '恢复日', steps: ['拉伸放松 + 保证 8 小时睡眠'], note: '本周正式尝试周二 M 节奏 + 周四 T 阈值双刺激！' },
+      { dow: 2, type: 'run', title: 'W7-D1 有氧节奏跑 7.0km（含3km M）', distanceKm: 7.0, hrZone: 'Z2 + 3km M 155~166', paceRef: '中段 3km @ 5:15~5:25/km', steps: ['热身 2.0km Z2 + 中段 3.0km M 配速 5:15~5:25/km + 放松 2.0km Z2'], note: '找到高效省力的马拉松巡航感。' },
+      { dow: 3, type: 'run', title: 'W7-D2 恢复跑 5.0km + 进阶力量', distanceKm: 5.0, hrZone: 'Z1~Z2 + 单腿力量', paceRef: '6:15~6:50 /km', steps: ['极轻松恢复跑 5.0km + 进阶防伤力量 3 组'], note: '严格压低心率，绝不拼速度。' },
+      { dow: 4, type: 'run', title: 'W7-D3 阈值巡航 8.0km（3×8m T）', distanceKm: 8.0, hrZone: 'T 168~178 bpm', paceRef: '阈值 4:50~5:05/km', steps: ['热身 2.0km', '3 组：8分钟阈值跑(4:50~5:05/km) + 2分钟慢跑恢复', '放松 1.0km'], note: '累计 24 分钟高含金量阈值刺激！' },
+      { dow: 5, type: 'strength', title: '进阶防伤力量 + 50m 零冲击交叉有氧', distanceKm: 0, hrZone: '力量 + Z2 135~152', paceRef: '65 分钟', steps: ['进阶力量 3 组 + 50 分钟单车/椭圆机/大坡快走'], note: '稳固跟腱与髋部稳定性。' },
+      { dow: 6, type: 'run', title: 'W7-D4 轻松恢复跑 5.0km', distanceKm: 5.0, hrZone: 'Z2 · 135~150 bpm', paceRef: '6:10~6:45 /km', steps: ['全程轻松跑 5.0km'], note: '早睡补碳水备战 12K。' },
+      { dow: 0, type: 'run', title: 'W7-D5 渐进长距离 12.0km（末3k M）', distanceKm: 12.0, hrZone: 'Z2 + 末3k M', paceRef: '前8.5k Z2 + 末3k 5:15~5:25/km', steps: ['热身 500m + 8.0km Z2 + 末段 3.0km M 配速 + 冷身 500m'], note: '冲破 37km 周量，下周减量准备 10K 全力摸底！' },
+    ],
+  },
+  {
+    week: 8,
+    phase: '阶段二 · 减量与 10K 摸底',
+    isDeload: true,
+    plannedKm: 28.0,
+    days: [
+      { dow: 1, type: 'rest', title: '减量周 · 深度休跑', distanceKm: 0, hrZone: '深度恢复', paceRef: '早睡 ≥8h', steps: ['泡沫轴彻底放松小腿与大腿'], note: '本周从 5 跑回落为 4 跑，周日全力测 10K（冲 47~50 分）标定仙林半马配速！' },
+      { dow: 2, type: 'run', title: 'W8-D1 轻松跑 + 5×18s 加速', distanceKm: 6.0, hrZone: 'Z2 + 5×18s 加速', paceRef: '5:55~6:35 /km', steps: ['轻松跑 6.0km', '5×(18s 加速 + 60s 走休)'], note: '保持神经锋利度。' },
+      { dow: 3, type: 'strength', title: '减量核心与臀肌激活', distanceKm: 0, hrZone: '减量 2 组', paceRef: '12 分钟', steps: ['单腿臀桥 + 平板支撑 + 拉伸（不做力竭腿）'], note: '让双腿彻底满血。' },
+      { dow: 4, type: 'run', title: 'W8-D2 阈值唤醒 6.0km（3×3m T）', distanceKm: 6.0, hrZone: 'T 唤醒', paceRef: '3×3m @ 4:55/km', steps: ['热身 2.0km + 3×(3m @ 4:55/km + 2m 慢跑) + 放松 1.0km'], note: '唤醒快肌纤维但不留疲劳。' },
+      { dow: 5, type: 'rest', title: '完全休息', distanceKm: 0, hrZone: '休跑', paceRef: '早睡', steps: ['充足睡眠 + 清淡碳水'], note: '进入超量恢复峰值。' },
+      { dow: 6, type: 'run', title: 'W8-D3 赛前抖腿跑 4.0km', distanceKm: 4.0, hrZone: 'Z1~Z2 极轻松', paceRef: '6:15~6:45 /km', steps: ['极轻松慢跑 4.0km'], note: '明天检验前 8 周成果！' },
+      { dow: 0, type: 'run', title: 'W8-D4 10公里全力摸底测试', distanceKm: 12.0, hrZone: '全力稳健测试', paceRef: '热身1.5k + 10K冲 47~50分 + 0.5k放松', steps: ['热身 1.5km + 2×15s 加速', '10.0km 均匀推进测试（前 3km 压在 5:00，中段稳 4:55，末 2km 放开冲）', '冷身 500m'], note: '实测 10K 跑进 50 分以内，仙林半马破 1:50 就非常稳！' },
+    ],
+  },
+  {
+    week: 9,
+    phase: '阶段三 · 双质量课（VO2max+T）',
+    isDeload: false,
+    plannedKm: 42.0,
+    days: [
+      { dow: 1, type: 'rest', title: '休跑 + 泡沫轴深度恢复', distanceKm: 0, hrZone: '完全休息', paceRef: '早睡 ≥8h', steps: ['10K 测试后充分放松拉伸'], note: '正式切入「周二 VO2max + 周四阈值/半马配速 + 周日长距离 HMP」职业级双质量结构！' },
+      { dow: 2, type: 'run', title: 'W9-D1 VO2max 间歇 8.0km（6×600m）', distanceKm: 8.0, hrZone: 'I 180~190 bpm', paceRef: '间歇 4:15~4:25/km', steps: ['热身 2.0km + 2×15s 加速', '6 组：600m @ 4:15~4:25/km + 2分钟慢跑/走休', '放松 1.5km'], note: '尽量选操场或平直路，拉高 VO2max 天花板！' },
+      { dow: 3, type: 'run', title: 'W9-D2 恢复跑 5.5km + 进阶力量', distanceKm: 5.5, hrZone: 'Z1~Z2 + 单腿力量', paceRef: '6:15~6:50 /km', steps: ['极轻松慢跑 5.5km（≤146 bpm）', '进阶下肢防伤力量 3 组'], note: '双质量课之间必须彻底降速恢复。' },
+      { dow: 4, type: 'run', title: 'W9-D3 连续阈值跑 9.0km（22分钟 T）', distanceKm: 9.0, hrZone: 'T 168~178 bpm', paceRef: '连续 22m @ 4:50~5:00/km', steps: ['热身 2.0km', '连续 22 分钟阈值巡航（4:50~5:00/km）', '放松 1.5km'], note: '耐乳酸硬仗，保持高步频不塌腰。' },
+      { dow: 5, type: 'strength', title: '进阶防伤力量 + 50m 零冲击交叉有氧', distanceKm: 0, hrZone: '单腿力量 + Z2 135~152', paceRef: '65 分钟', steps: ['进阶力量 3 组 + 50 分钟零冲击交叉有氧'], note: '高强周护甲绝不能丢！' },
+      { dow: 6, type: 'run', title: 'W9-D4 轻松恢复跑 5.5km', distanceKm: 5.5, hrZone: 'Z2 偏低心率', paceRef: '6:10~6:45 /km', steps: ['轻松跑 5.5km'], note: '为明天 14km 蓄力。' },
+      { dow: 0, type: 'run', title: 'W9-D5 渐进长距离 14.0km（末4k HMP）', distanceKm: 14.0, hrZone: 'Z2 + 末4k HMP', paceRef: '前9.5k Z2 + 末4k 5:05~5:15/km', steps: ['热身 1.0km + 8.5km 稳态 Z2', '最后 4.0km 提速至半马配速 5:05~5:15/km + 冷身 500m'], note: '体验疲劳腿维持 5:10/km 的肌肉记忆。' },
+    ],
+  },
+  {
+    week: 10,
+    phase: '阶段三 · 半马高强专项',
+    isDeload: false,
+    plannedKm: 46.5,
+    days: [
+      { dow: 1, type: 'rest', title: '休跑 + 可选 45m 零冲击交叉', distanceKm: 0, hrZone: '休息 / Z2单车', paceRef: '早睡 ≥8h', steps: ['拉伸放松 + 补足碳水蛋白'], note: '本周长距离拉到 16km 并开始首试能量胶！' },
+      { dow: 2, type: 'run', title: 'W10-D1 VO2max 间歇 8.5km（5×800m）', distanceKm: 8.5, hrZone: 'I 180~190 bpm', paceRef: '间歇 4:15~4:25/km', steps: ['热身 2.0km', '5 组：800m @ 4:15~4:25/km + 2分钟慢跑恢复', '放松 1.5km'], note: '经典拉升最大摄氧量王牌课表！' },
+      { dow: 3, type: 'run', title: 'W10-D2 恢复跑 6.0km + 进阶力量', distanceKm: 6.0, hrZone: 'Z1~Z2 + 单腿力量', paceRef: '6:15~6:50 /km', steps: ['极轻松恢复跑 6.0km + 进阶下肢力量 3 组'], note: '压低心率排酸。' },
+      { dow: 4, type: 'run', title: 'W10-D3 半马配速巡航 10.0km（3×2km HMP）', distanceKm: 10.0, hrZone: 'HMP 162~174 bpm', paceRef: '3×2km @ 5:00~5:12/km', steps: ['热身 2.0km', '3 组：2.0km @ 5:00~5:12/km + 2分钟慢跑恢复', '放松 1.5km'], note: '建立 5:08/km 的自动巡航节奏。' },
+      { dow: 5, type: 'strength', title: '进阶防伤力量 + 55m 零冲击交叉有氧', distanceKm: 0, hrZone: '单腿力量 + Z2 135~152', paceRef: '70 分钟', steps: ['进阶力量 3 组 + 55 分钟单车/椭圆机/游泳'], note: '总有氧负荷等效 65km/周！' },
+      { dow: 6, type: 'run', title: 'W10-D4 轻松恢复跑 6.0km', distanceKm: 6.0, hrZone: 'Z2 偏低心率', paceRef: '6:10~6:45 /km', steps: ['轻松跑 6.0km'], note: '早睡备战 16km。' },
+      { dow: 0, type: 'run', title: 'W10-D5 长距离 16.0km（末4k HMP + 试胶）', distanceKm: 16.0, hrZone: 'Z2 + 末4k HMP', paceRef: '前11.5k Z2 + 末4k 5:05~5:15/km', steps: ['前 11.5km Z2（7km 实测吃 1 支能量胶配水）', '最后 4.0km 提至 5:05~5:15/km + 冷身 500m'], note: '核对肠胃耐受与补水节奏。' },
+    ],
+  },
+  {
+    week: 11,
+    phase: '阶段三 · 首破50K高压周',
+    isDeload: false,
+    plannedKm: 50.0,
+    days: [
+      { dow: 1, type: 'rest', title: '休跑 + 深度拉伸恢复', distanceKm: 0, hrZone: '完全休息', paceRef: '早睡 ≥8h', steps: ['泡沫轴放松 + 监测晨起静息心率'], note: '首次冲击 50km 周跑量！任何单侧痛 ≥3/10 或 RHR ≥58 立刻降级。' },
+      { dow: 2, type: 'run', title: 'W11-D1 VO2max 间歇 9.0km（4×1000m）', distanceKm: 9.0, hrZone: 'I 180~190 bpm', paceRef: '间歇 4:20~4:30/km', steps: ['热身 2.0km', '4 组：1000m @ 4:20~4:30/km + 2分30秒慢跑恢复', '放松 1.5km'], note: '千米间歇核心硬课，每组均匀不掉速！' },
+      { dow: 3, type: 'run', title: 'W11-D2 恢复跑 6.0km + 进阶力量', distanceKm: 6.0, hrZone: 'Z1~Z2 + 单腿力量', paceRef: '6:15~6:50 /km', steps: ['极轻松恢复跑 6.0km + 进阶下肢力量 3 组'], note: '绝不与间歇抢恢复。' },
+      { dow: 4, type: 'run', title: 'W11-D3 半马配速专项 11.0km（2×3.5km）', distanceKm: 11.0, hrZone: 'HMP 162~174 bpm', paceRef: '2×3.5km @ 5:00~5:12/km', steps: ['热身 2.0km', '2 组：3.5km @ 5:00~5:12/km + 3分钟慢跑恢复', '放松 1.5km'], note: '模拟半马中段连续巡航强度。' },
+      { dow: 5, type: 'strength', title: '进阶防伤力量 + 55m 零冲击交叉有氧', distanceKm: 0, hrZone: '力量 + Z2 135~152', paceRef: '70 分钟', steps: ['进阶力量 3 组 + 55 分钟零冲击交叉有氧'], note: '稳住膝踝关节。' },
+      { dow: 6, type: 'run', title: 'W11-D4 轻松恢复跑 6.0km', distanceKm: 6.0, hrZone: 'Z2 偏低心率', paceRef: '6:10~6:45 /km', steps: ['轻松跑 6.0km'], note: '留足体力明天 18km。' },
+      { dow: 0, type: 'run', title: 'W11-D5 长距离 18.0km（末5k HMP + 补给）', distanceKm: 18.0, hrZone: 'Z2 + 末5k HMP', paceRef: '前12.5k Z2 + 末5k 5:05~5:15/km', steps: ['前 12.5km Z2（7km、13km 演练补胶+盐丸+水）', '最后 5.0km 提至 5:05~5:15/km + 冷身 500m'], note: '首破 50km 周量达成！下周春节周减量消化。' },
+    ],
+  },
+  {
+    week: 12,
+    phase: '阶段三 · 春节减量周',
+    isDeload: true,
+    plannedKm: 34.0,
+    days: [
+      { dow: 1, type: 'rest', title: '春节减量周 · 深度休跑', distanceKm: 0, hrZone: '深度恢复', paceRef: '早睡 ≥8h', steps: ['泡沫轴全身放松'], note: '主动减量 32% 消化 50km 负荷，同时兼顾 2/6 大年初一过年！' },
+      { dow: 2, type: 'run', title: 'W12-D1 轻松跑 + 5×18s 加速', distanceKm: 7.0, hrZone: 'Z2 + 5×18s 加速', paceRef: '5:55~6:35 /km', steps: ['轻松跑 7.0km', '5×(18s 加速 + 60s 走休)'], note: '保持脚感轻快。' },
+      { dow: 3, type: 'strength', title: '减量防伤力量 + 40m 交叉有氧', distanceKm: 0, hrZone: '减量 2 组 + Z2', paceRef: '50 分钟', steps: ['减量 2 组力量 + 40 分钟零冲击有氧'], note: '保状态不堆疲劳。' },
+      { dow: 4, type: 'run', title: 'W12-D2 阈值保状态 9.0km（2×10m T）', distanceKm: 9.0, hrZone: 'T 168~178 bpm', paceRef: '2×10m @ 4:55/km', steps: ['热身 2.0km + 2×(10m @ 4:55/km + 2m 慢跑) + 放松 1.5km'], note: '保持高阈值引擎不降温。' },
+      { dow: 5, type: 'rest', title: '除夕休跑陪伴', distanceKm: 0, hrZone: '完全休息', paceRef: '别熬夜暴食', steps: ['放松拉伸，清淡均衡饮食'], note: '蓄力迎战下周终极峰值周。' },
+      { dow: 6, type: 'run', title: 'W12-D3 大年初一轻松跑 6.0km', distanceKm: 6.0, hrZone: 'Z2 轻松跑', paceRef: '6:05~6:40 /km', steps: ['大年初一轻松跑 6.0km'], note: '新年第一跑，平安提速！' },
+      { dow: 0, type: 'run', title: 'W12-D4 减量轻松长跑 12.0km', distanceKm: 12.0, hrZone: 'Z2 轻松有氧', paceRef: '6:00~6:35 /km', steps: ['轻松跑 12.0km'], note: '恢复满格，准备下周 54km 终极巅峰！' },
+    ],
+  },
+  {
+    week: 13,
+    phase: '阶段四 · 54K终极巅峰周',
+    isDeload: false,
+    plannedKm: 54.0,
+    days: [
+      { dow: 1, type: 'rest', title: '巅峰周 · 周一休跑蓄力', distanceKm: 0, hrZone: '完全休息', paceRef: '早睡 ≥8h', steps: ['拉伸放松，检查小腿骨膜与跟腱状态'], note: '半马周期最高峰（54km + 20km 实战彩排），挺过这周半马破 1:50 十拿九稳！' },
+      { dow: 2, type: 'run', title: 'W13-D1 VO2max 巅峰 9.0km（5×1000m）', distanceKm: 9.0, hrZone: 'I 180~190 bpm', paceRef: '5×1000m @ 4:20~4:30/km', steps: ['热身 2.0km', '5 组：1000m @ 4:20~4:30/km + 2分30秒慢跑恢复', '放松 1.5km'], note: '赛前最后一次最高摄氧量拔高！' },
+      { dow: 3, type: 'run', title: 'W13-D2 恢复跑 6.5km + 进阶力量', distanceKm: 6.5, hrZone: 'Z1~Z2 + 单腿力量', paceRef: '6:15~6:50 /km', steps: ['极轻松恢复跑 6.5km + 进阶下肢力量 3 组'], note: '彻底排酸。' },
+      { dow: 4, type: 'run', title: 'W13-D3 半马配速终极模拟 12.0km（连8k HMP）', distanceKm: 12.0, hrZone: 'HMP 162~174 bpm', paceRef: '连续 8km @ 5:00~5:12/km', steps: ['热身 2.0km', '连续 8.0km 稳态半马配速 5:00~5:12/km', '放松 2.0km'], note: '核心验证课：稳住心率不飙升即宣告具备破 1:50 实力！' },
+      { dow: 5, type: 'strength', title: '轻量防伤力量 + 45m 零冲击交叉有氧', distanceKm: 0, hrZone: '力量2组 + Z2', paceRef: '60 分钟', steps: ['减量 2 组防伤力量 + 45 分钟零冲击单车/椭圆机'], note: '早睡准备周日 20km 终极彩排。' },
+      { dow: 6, type: 'run', title: 'W13-D4 轻松恢复跑 6.5km', distanceKm: 6.5, hrZone: 'Z2 偏低心率', paceRef: '6:10~6:45 /km', steps: ['轻松跑 6.5km'], note: '提前备好明天比赛服、战靴、能量胶与盐丸。' },
+      { dow: 0, type: 'run', title: 'W13-D5 终极实战彩排 20.0km（末6k HMP）', distanceKm: 20.0, hrZone: 'Z2 + 末6k HMP', paceRef: '前13.5k Z2 + 末6k 5:05~5:15/km', steps: ['全套参赛装备上场，7km / 14km 实测补胶+水', '前 13.5km 稳在 Z2', '最后 6.0km 切入 5:05~5:15/km 强力收官 + 冷身 500m'], note: '完成 20km 终极演练，正式进入 2 周减量收口！' },
+    ],
+  },
+  {
+    week: 14,
+    phase: '阶段四 · Taper 锋利减量',
+    isDeload: true,
+    plannedKm: 36.0,
+    days: [
+      { dow: 1, type: 'rest', title: 'Taper 周 · 休跑恢复', distanceKm: 0, hrZone: '深度恢复', paceRef: '早睡 ≥8h', steps: ['20km 后彻底拉伸与泡沫轴放松'], note: '跑量降 33% 但保留短距高速刺激，把状态推向巅峰！' },
+      { dow: 2, type: 'run', title: 'W14-D1 锋利唤醒 8.0km（4×1000m T）', distanceKm: 8.0, hrZone: 'T 168~176 bpm', paceRef: '4×1000m @ 4:45~4:55/km', steps: ['热身 2.0km + 4×(1000m @ 4:50/km + 2m 慢跑) + 放松 1.5km'], note: '跑出轻盈锐利感。' },
+      { dow: 3, type: 'strength', title: '极轻量核心激活', distanceKm: 0, hrZone: '减量 2 组', paceRef: '12 分钟', steps: ['臀桥 + 平板支撑 + 拉伸（禁止力竭腿）'], note: '保护腿部弹性。' },
+      { dow: 4, type: 'run', title: 'W14-D2 半马配速锁感 9.0km（连5k HMP）', distanceKm: 9.0, hrZone: 'HMP 锁感', paceRef: '连续 5km @ 5:05/km', steps: ['热身 2.0km + 连续 5.0km @ 5:05/km + 放松 2.0km'], note: '把 5:05/km 刻进肌肉记忆。' },
+      { dow: 5, type: 'rest', title: '完全休息', distanceKm: 0, hrZone: '休息', paceRef: '早睡', steps: ['放松拉伸'], note: '恢复超量体能。' },
+      { dow: 6, type: 'run', title: 'W14-D3 轻松恢复跑 6.0km', distanceKm: 6.0, hrZone: 'Z2 轻松有氧', paceRef: '6:05~6:40 /km', steps: ['轻松跑 6.0km'], note: '感觉双腿像装了弹簧就对了。' },
+      { dow: 0, type: 'run', title: 'W14-D4 赛前一周轻松长跑 13.0km', distanceKm: 13.0, hrZone: 'Z2 轻松有氧', paceRef: '6:00~6:35 /km', steps: ['轻松跑 13.0km'], note: '绝不临时加量，把状态留给下周日！' },
+    ],
+  },
+  {
+    week: 15,
+    phase: '阶段四 · 南京仙林半马比赛周',
+    isDeload: true,
+    plannedKm: 36.1,
+    days: [
+      { dow: 1, type: 'rest', title: '赛周休跑 · 查装备天气', distanceKm: 0, hrZone: '休息', paceRef: '准备日', steps: ['用「穿搭衣柜」核对 2/28 南京晨温与参赛装备', '严禁尝试任何新鞋新袜新补给'], note: '比赛周睡眠是第一战斗力！' },
+      { dow: 2, type: 'run', title: 'W15-D1 赛周轻松跑 + 5×15s 唤醒', distanceKm: 6.5, hrZone: 'Z2 + 5×15s 唤醒', paceRef: '6:00~6:35 /km', steps: ['轻松跑 6.5km', '5×(15s 轻快加速 + 60s 走休)'], note: '保持神经兴奋。' },
+      { dow: 3, type: 'rest', title: '停力量休跑 · 开始碳水储备', distanceKm: 0, hrZone: '蓄能', paceRef: '8 小时+ 睡眠', steps: ['停止一切下肢力量，增加易消化主食碳水'], note: '排空所有肌肉微损伤。' },
+      { dow: 4, type: 'run', title: 'W15-D2 赛前踩配速 5.0km（含2km HMP）', distanceKm: 5.0, hrZone: 'Z1 + 2km @ 5:05', paceRef: '含 2km @ 5:05/km', steps: ['热身 2.0km + 2.0km @ 5:05/km + 冷身 1.0km'], note: '最后一次感受 5:05/km 的游刃有余。' },
+      { dow: 5, type: 'rest', title: '碳水加载 · 静养少走动', distanceKm: 0, hrZone: '休息', paceRef: '早睡', steps: ['避免暴走，晚餐清淡高碳水，补充水分与电解质'], note: '周五晚的睡眠最关键！' },
+      { dow: 6, type: 'run', title: 'W15-D3 赛前抖腿跑 3.5km', distanceKm: 3.5, hrZone: 'Z1~Z2 极轻松', paceRef: '6:15~6:45 /km', steps: ['领参赛包，穿全套参赛战靴抖腿慢跑 3.5km', '备好号码布、3 支能量胶、盐丸、满电华为手表'], note: '早早躺下，迎接明早的高光时刻！' },
+      { dow: 0, type: 'run', title: '🏆 2027 南京仙林半程马拉松（21.1km）', distanceKm: 21.1, hrZone: '高强冲刺目标 1:45~1:52（负劈）', paceRef: '前5k 5:15~5:20 → 中段 5:05~5:12 → 末段冲至 4:50~5:02', steps: ['开跑前 15 分钟吃半支能量胶喝两口水', '0~5km 冷静压配速 5:15~5:20/km（绝不盲目跟冲）', '6~15km 锁死巡航 5:05~5:12/km（7km、14km 各补 1 支胶+水）', '16~21.1km 全力释放，提速至 4:50~5:02/km 强力冲线！'], note: '用 15 周科学拉满的储备兑现 1:45~1:52 强力首半马！' },
+    ],
+  },
+];
+
+export const FULL_MARATHON_ROADMAP = [
+  {
+    code: 'M1',
+    period: '2027年3月（W16–W18 · 3周）',
+    title: '半马后恢复与过渡期',
+    targetKm: '18 → 35 km/周',
+    longRun: '8 ~ 14 km',
+    focus: '仙林半马后首周彻底休跑/散步，第2-3周回升至 4-5 跑与进阶力量，确保无任何隐性劳损再开启高强堆量。',
+  },
+  {
+    code: 'M2',
+    period: '2027年4–6月（W19–W30 · 12周）',
+    title: '高速有氧扩容与半马冲 1:38~1:43',
+    targetKm: '42 → 62 km/周（5-6跑/周）',
+    longRun: '16 ~ 22 km',
+    focus: '维持每周双质量课（VO2max 间歇 + 乳酸阈值）+ 零冲击交叉有氧，5-6月再跑一场半马或测试赛把速度储备推到 1:40 左右。',
+  },
+  {
+    code: 'M3',
+    period: '2027年7–8月（W31–W36 · 6周）',
+    title: '南京盛夏耐热高容量稳态期',
+    targetKm: '50 → 58 km/周（晨/夜跑）',
+    longRun: '18 ~ 22 km',
+    focus: '避开南京高温全改清晨或 21:00 后跑，严格按心率 Z2 控速并每周保留 1 次短阈值保速度感，高补液防热疲劳。',
+  },
+  {
+    code: 'M4',
+    period: '2027年9–11月（W37–W48 · 12周）',
+    title: '全马巅峰冲刺（42.195km · 目标 3:35~3:50）',
+    targetKm: '58 → 80 km/周（含3周Taper）',
+    longRun: '26 → 30 → 32~34 km（末10-14k MP 5:10~5:25）',
+    focus: '完成 3 次 30~34 km 超长距离与马配速专项，实测每 35-40 分钟 1 支胶+盐丸，11 月秋季全马强势破 4 冲 3:40！',
+  },
+];
+
+export function generatePlanSchedule(startDate = '2026-11-18') {
+  // Week 1 starts on startDate (default Wed 2026-11-18, 5 days Wed..Sun)
+  // Find the Monday following Week 1's Sunday so Weeks 2-12 align neatly Mon..Sun
+  const [y, m, d] = startDate.split('-').map(Number);
+  const startDt = new Date(y, m - 1, d);
+  const startDow = startDt.getDay(); // 0=Sun..6=Sat
+  const daysToNextMon = startDow === 1 ? 7 : ((8 - startDow) % 7) || 7;
+  const week2Monday = addDays(startDate, daysToNextMon);
+
+  const weeks = [];
+  const dayMap = {};
+
+  for (const spec of WEEK_SPECS) {
+    const weekDays = [];
+    if (spec.week === 1) {
+      for (const item of spec.days) {
+        const date = addDays(startDate, item.offset);
+        const dayObj = {
+          ...item,
+          date,
+          week: spec.week,
+          phase: spec.phase,
+          isDeload: spec.isDeload,
+        };
+        weekDays.push(dayObj);
+        dayMap[date] = dayObj;
+      }
+    } else {
+      const mondayOfWeek = addDays(week2Monday, (spec.week - 2) * 7);
+      for (const item of spec.days) {
+        const offsetFromMon = item.dow === 0 ? 6 : item.dow - 1;
+        const date = addDays(mondayOfWeek, offsetFromMon);
+        const dayObj = {
+          ...item,
+          date,
+          week: spec.week,
+          phase: spec.phase,
+          isDeload: spec.isDeload,
+        };
+        weekDays.push(dayObj);
+        dayMap[date] = dayObj;
+      }
+    }
+    weeks.push({
+      week: spec.week,
+      phase: spec.phase,
+      isDeload: spec.isDeload,
+      plannedKm: spec.plannedKm,
+      startDate: weekDays[0].date,
+      endDate: weekDays[weekDays.length - 1].date,
+      days: weekDays,
+    });
+  }
+
+  return { weeks, dayMap };
+}
+
+// Initial seed records from already-completed real runs (user can overwrite via live sync or edit)
+export const INITIAL_CHECKINS = {
+  '2026-11-18': {
+    completed: true,
+    actualKm: 5.02,
+    durationMin: 40,
+    avgHr: 149,
+    paceText: '7:58 /km',
+    rpe: 2,
+    pain: 0,
+    notes: 'HUAWEI WATCH FIT 5 同步：前后半程心率 149.3 → 149.6 bpm，极稳！',
+    source: 'icu',
+    updatedAt: '2026-11-18T22:45:00',
+  },
+  '2026-11-20': {
+    completed: true,
+    actualKm: 3.65,
+    durationMin: 32,
+    avgHr: 149,
+    paceText: '8:48 /km',
+    rpe: 3,
+    pain: 0,
+    notes: 'HUAWEI WATCH FIT 5 同步：距离控制非常标准（计划 3.5km）。',
+    source: 'icu',
+    updatedAt: '2026-11-20T21:55:00',
+  },
+  '2026-11-22': {
+    completed: true,
+    actualKm: 5.01,
+    durationMin: 43,
+    avgHr: 150,
+    paceText: '跑段均心率 147~153',
+    rpe: 3,
+    pain: 1,
+    notes: '起跑前几百米脚腕前侧发痛，休息热开后不痛、跑后无感（已调周二为 600m 加长热身纯轻松跑）。',
+    source: 'icu',
+    updatedAt: '2026-11-22T22:25:00',
+  },
+  '2026-11-25': {
+    completed: true,
+    actualKm: 3.53,
+    durationMin: 33,
+    avgHr: 151,
+    paceText: '9:20 /km',
+    rpe: 3,
+    pain: 0,
+    notes: 'HUAWEI WATCH FIT 5 同步：W2-D1 护踝加长热身跑 3.53km（均心率 151 bpm）。',
+    source: 'icu',
+    updatedAt: '2026-11-25T21:50:00',
+  },
+  '2026-11-27': {
+    completed: true,
+    actualKm: 4.0,
+    durationMin: 34,
+    avgHr: 152,
+    paceText: '8:24 /km',
+    rpe: 3,
+    pain: 0,
+    notes: 'HUAWEI WATCH FIT 5 同步：W2-D2 轻松有氧跑 4.00km（均心率 152 bpm）。',
+    source: 'icu',
+    updatedAt: '2026-11-27T21:30:00',
+  },
+  '2026-11-29': {
+    completed: true,
+    actualKm: 5.81,
+    durationMin: 52,
+    avgHr: 148,
+    paceText: '8:58 /km',
+    rpe: 3,
+    pain: 0,
+    notes: 'HUAWEI WATCH FIT 5 同步：W2-D3 轻松长跑 5.51km + 热身 0.30km，均心率 148 bpm 创最佳！',
+    source: 'icu',
+    updatedAt: '2026-11-29T22:15:00',
+  },
+};
