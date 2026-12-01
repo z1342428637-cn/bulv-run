@@ -146,7 +146,7 @@ function parseCalendarEvents(rawEvents) {
         type: isRun ? 'run' : 'strength',
         title: name || (isRun ? '云端跑步课表' : '云端训练'),
         distanceKm,
-        hrZone: isRun ? inferHrZoneLabel(desc) : '云端训练课表',
+        hrZone: isRun ? inferHrZoneLabel(desc) : sport === 'Ride' ? '🚴 公路车 Z2 · 128~146 bpm' : '云端训练课表',
         paceRef: durMin ? `预计约 ${durMin} 分钟` : '按心率控制节奏',
         steps: steps.length ? steps : desc ? [desc] : [],
         note: `已从 Intervals.icu 云端日历同步${ev.icu_training_load ? `（预计负荷 ${ev.icu_training_load}）` : ''}。`,
