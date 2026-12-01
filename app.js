@@ -691,7 +691,7 @@ function renderToday() {
 
     <section class="card">
       <div class="card-header">
-        <h2 class="card-title">心率区间速查（最大 198 · 阈值 176）</h2>
+        <h2 class="card-title">心率区间速查（实测最大 210 · 阈值 188）</h2>
         <span class="section-label">与 Intervals.icu 同步</span>
       </div>
       <div>
@@ -706,6 +706,7 @@ function renderToday() {
         `
         ).join('')}
       </div>
+      <div class="section-label" style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--border);">🚴 鱼雷6公路车区间（最大 202 · 阈值 180）：Z1 ≤141｜<strong>Z2 主力 142~156</strong>｜Z3 157~171｜Z4 172~184 bpm</div>
     </section>
   `;
 }

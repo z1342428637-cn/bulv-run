@@ -61,21 +61,30 @@ export function formatPace(distanceMeters, movingSeconds) {
   return `${mins}:${String(secs).padStart(2, '0')} /km`;
 }
 
-function formatStepText(rawLine) {
+function formatStepText(rawLine, sport = 'Run') {
   let s = rawLine.replace(/^-\s*/, '').trim();
+  const isRide = sport === 'Ride' || sport === 'VirtualRide';
   s = s.replace(/(\d+)mtr\b/gi, (_, n) => {
     const m = Number(n);
     return m >= 1000 && m % 100 === 0 ? `${(m / 1000).toFixed(1).replace(/\.0$/, '')}km` : `${m}m`;
   });
-  s = s.replace(/\bZ1\s*HR\b/gi, 'Z1 心率 (≤134 bpm)');
-  s = s.replace(/\bZ2\s*HR\b/gi, 'Z2 心率 (135~152 bpm)');
-  s = s.replace(/\bZ3\s*HR\b/gi, 'Z3 心率 (153~166 bpm)');
-  s = s.replace(/\bZ4\s*HR\b/gi, 'Z4 心率 (167~175 bpm)');
-  s = s.replace(/\bZ5\s*HR\b/gi, 'Z5 心率 (176~183 bpm)');
+  if (isRide) {
+    s = s.replace(/\bZ1\s*HR\b/gi, 'Z1 骑行心率 (≤141 bpm)');
+    s = s.replace(/\bZ2\s*HR\b/gi, 'Z2 骑行心率 (142~156 bpm)');
+    s = s.replace(/\bZ3\s*HR\b/gi, 'Z3 骑行心率 (157~171 bpm)');
+    s = s.replace(/\bZ4\s*HR\b/gi, 'Z4 骑行心率 (172~184 bpm)');
+    s = s.replace(/\bZ5\s*HR\b/gi, 'Z5 骑行心率 (≥185 bpm)');
+  } else {
+    s = s.replace(/\bZ1\s*HR\b/gi, 'Z1 跑步心率 (≤146 bpm)');
+    s = s.replace(/\bZ2\s*HR\b/gi, 'Z2 跑步心率 (147~163 bpm)');
+    s = s.replace(/\bZ3\s*HR\b/gi, 'Z3 跑步心率 (164~178 bpm)');
+    s = s.replace(/\bZ4\s*HR\b/gi, 'Z4 跑步心率 (179~191 bpm)');
+    s = s.replace(/\bZ5\s*HR\b/gi, 'Z5 跑步心率 (192~210 bpm)');
+  }
   return s;
 }
 
-function parseWorkoutDescription(desc) {
+function parseWorkoutDescription(desc, sport = 'Run') {
   if (!desc) return [];
   const lines = desc.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const steps = [];
@@ -106,18 +115,19 @@ function parseWorkoutDescription(desc) {
       }
       continue;
     }
-    const formatted = formatStepText(line);
+    const formatted = formatStepText(line, sport);
     steps.push(section ? `${section}：${formatted}` : formatted);
   }
   return steps;
 }
 
 function inferHrZoneLabel(desc) {
-  if (!desc) return 'Z2 · 135~152 bpm';
-  if (/Z5\s*HR|180-190|4:15|4:20/i.test(desc)) return 'I · 180~190 bpm';
-  if (/Z4\s*HR|168-178|4:55|5:00/i.test(desc)) return 'T · 168~178 bpm';
-  if (/Z3\s*HR|155-166/i.test(desc)) return 'M · 153~166 bpm';
-  if (/Z2\s*HR|135-152/i.test(desc)) return 'Z2 · 135~152 bpm';
+  if (!desc) return 'Z2 · 147~163 bpm';
+  if (/Z5\s*HR|192-210|4:15|4:20|4:25/i.test(desc)) return 'I · 192~205 bpm';
+  if (/Z4\s*HR|179-191|4:45|4:50|4:55/i.test(desc)) return 'T · 179~191 bpm';
+  if (/5:05|5:08|5:10|HMP/i.test(desc)) return 'HMP · 174~185 bpm';
+  if (/Z3\s*HR|164-178|5:20/i.test(desc)) return 'M · 164~178 bpm';
+  if (/Z2\s*HR|147-163/i.test(desc)) return 'Z2 · 147~163 bpm';
   return '按云端课表执行';
 }
 
@@ -137,7 +147,7 @@ function parseCalendarEvents(rawEvents) {
       const isRun = sport === 'Run' || sport === 'VirtualRun';
       const distMeters = Number(ev.distance || ev.distance_target || 0);
       const distanceKm = distMeters > 0 ? Number((distMeters / 1000).toFixed(1)) : 0;
-      const steps = parseWorkoutDescription(desc);
+      const steps = parseWorkoutDescription(desc, sport);
       const durMin = ev.moving_time ? Math.round(ev.moving_time / 60) : null;
       const item = {
         icuEventId: ev.id,
@@ -146,7 +156,7 @@ function parseCalendarEvents(rawEvents) {
         type: isRun ? 'run' : 'strength',
         title: name || (isRun ? '云端跑步课表' : '云端训练'),
         distanceKm,
-        hrZone: isRun ? inferHrZoneLabel(desc) : sport === 'Ride' ? '🚴 公路车 Z2 · 128~146 bpm' : '云端训练课表',
+        hrZone: isRun ? inferHrZoneLabel(desc) : sport === 'Ride' ? '🚴 公路车 Z2 · 142~156 bpm' : '云端训练课表',
         paceRef: durMin ? `预计约 ${durMin} 分钟` : '按心率控制节奏',
         steps: steps.length ? steps : desc ? [desc] : [],
         note: `已从 Intervals.icu 云端日历同步${ev.icu_training_load ? `（预计负荷 ${ev.icu_training_load}）` : ''}。`,
