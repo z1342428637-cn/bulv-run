@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bulv-run-pwa-v16';
+const CACHE_NAME = 'bulv-run-pwa-v17';
 const ASSETS = [
   './',
   './index.html',
