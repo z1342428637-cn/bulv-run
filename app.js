@@ -92,7 +92,8 @@ let state = loadState();
 let activeTab = 'today';
 let selectedDate = getTodayStr();
 let selectedPhase = 'all';
-let expandedWeeks = new Set([1, 2]);
+const initialTodayWeek = generatePlanSchedule(state.startDate).dayMap[selectedDate]?.week || 1;
+let expandedWeeks = new Set([initialTodayWeek, Math.min(15, initialTodayWeek + 1)]);
 let syncing = false;
 let syncError = '';
 let weatherLoading = false;
@@ -119,20 +120,20 @@ function getSchedule() {
     if (dayMap[date]?.week) activeSyncedWeeks.add(dayMap[date].week);
   }
 
-  // 1. For active synced weeks within synced date range, treat Intervals.icu as authoritative
+  // 1. For active synced weeks within synced date range, treat Intervals.icu as authoritative for run days
   if (range && range.oldest && range.newest && activeSyncedWeeks.size > 0) {
     for (const wk of weeks) {
       if (!activeSyncedWeeks.has(wk.week)) continue;
       for (const d of wk.days) {
         if (d.date < range.oldest || d.date > range.newest) continue;
-        if (!overrides[d.date]) {
+        if (!overrides[d.date] && d.type === 'run') {
           Object.assign(d, {
             type: 'rest',
             title: '休跑恢复日',
             distanceKm: 0,
             hrZone: '完全休息 / 恢复',
-            paceRef: '云端日历无训练安排',
-            steps: ['当日在 Intervals.icu 云端日历无训练课表，安排休息恢复'],
+            paceRef: '云端日历无跑步安排',
+            steps: ['当日在 Intervals.icu 云端日历无跑步课表，安排休息恢复'],
             note: '已与 Intervals.icu 云端日历保持一致。',
             syncedFromIcu: true,
           });
@@ -144,10 +145,14 @@ function getSchedule() {
   // 2. Apply synced Intervals.icu cloud calendar workouts/notes
   for (const [date, icuDay] of Object.entries(overrides)) {
     if (dayMap[date]) {
+      const effectiveDistanceKm =
+        icuDay.type === 'run' && (!icuDay.distanceKm || icuDay.distanceKm <= 0) && dayMap[date].distanceKm > 0
+          ? dayMap[date].distanceKm
+          : icuDay.distanceKm;
       Object.assign(dayMap[date], {
         title: icuDay.title,
         type: icuDay.type,
-        distanceKm: icuDay.distanceKm,
+        distanceKm: effectiveDistanceKm,
         hrZone: icuDay.hrZone,
         paceRef: icuDay.paceRef,
         steps: icuDay.steps?.length ? icuDay.steps : dayMap[date].steps,
@@ -1221,7 +1226,7 @@ function renderPlan() {
   return `
     <section class="card">
       <div class="card-header">
-        <h2 class="card-title">15 周半马高强拉满总览（目标 2/28 仙林半马 1:45~1:52）</h2>
+        <h2 class="card-title">15 周半马科学拉满总览（2/28 仙林半马 · 破2 / 视 01-10 定标冲 1:48~1:54）</h2>
         <span class="badge badge-run tabular">已打卡 ${totalDoneDays} 天</span>
       </div>
       <div class="metric-strip tabular" style="margin-bottom:10px;">
@@ -1941,7 +1946,9 @@ async function handleSyncIcu(silent = false) {
     const result = await syncIntervalsData({
       athleteId: state.icu.athleteId,
       apiKey: state.icu.apiKey,
-      daysBack: 30,
+      daysBack: 45,
+      daysAhead: 75,
+      planStartDate: state.startDate,
     });
     state.icu.lastSync = result.syncedAt;
     state.icu.runs = result.runs;

@@ -131,54 +131,183 @@ function inferHrZoneLabel(desc) {
   return '按云端课表执行';
 }
 
-function parseCalendarEvents(rawEvents) {
-  const byDate = {};
+function inferRunDistanceKm(ev) {
+  const distMeters = Number(ev.distance || ev.distance_meters || ev.distance_target || 0);
+  const apiKm = distMeters > 0 ? Number((distMeters / 1000).toFixed(1)) : 0;
+  const name = String(ev.name || '');
+  const cat = String(ev.category || '').toUpperCase();
+
+  let titleKm = 0;
+  const totalMatch = name.match(/总\s*(\d+(?:\.\d+)?)\s*km/i);
+  if (totalMatch) {
+    titleKm = parseFloat(totalMatch[1]);
+  } else {
+    // Strip parenthetical details (like 3x2km or 末3k) so only the main total distance is matched
+    const outerName = name.replace(/[（(][^）)]*[）)]/g, ' ');
+    const kmMatches = [...outerName.matchAll(/(\d+(?:\.\d+)?)\s*km\b/gi)];
+    if (kmMatches.length) {
+      titleKm = parseFloat(kmMatches[kmMatches.length - 1][1]);
+    } else if (cat.startsWith('RACE')) {
+      if (/半马|半程|21\.1/.test(name)) titleKm = 21.1;
+      else if (/全马|全程|42\.195|42\.2/.test(name)) titleKm = 42.2;
+    }
+  }
+
+  // Intervals.icu omits distance for time-based HR/pace steps (e.g. 3x7m), so prefer title total when larger
+  if (titleKm > 0 && apiKm > 0) {
+    return Number(Math.max(apiKm, titleKm).toFixed(1));
+  }
+  return Number((titleKm || apiKm || 0).toFixed(1));
+}
+
+function getEventDurationMin(ev) {
+  const secs = Number(ev.moving_time || ev.duration_seconds || 0);
+  return secs > 0 ? Math.round(secs / 60) : null;
+}
+
+function getEventLoad(ev) {
+  const load = Number(ev.icu_training_load || ev.training_load || 0);
+  return load > 0 ? Math.round(load) : 0;
+}
+
+export function parseCalendarEvents(rawEvents) {
+  const grouped = {};
   const list = Array.isArray(rawEvents) ? rawEvents : [];
 
   for (const ev of list) {
-    if (!ev || !ev.start_date_local) continue;
-    const date = String(ev.start_date_local).slice(0, 10);
-    const cat = String(ev.category || '').toUpperCase();
-    const desc = String(ev.description || '').trim();
+    const startStr = ev?.start_date_local || ev?.date;
+    if (!ev || !startStr || ev.hide_from_athlete) continue;
     const name = String(ev.name || '').trim();
+    if (/原定.*取消|已取消/.test(name)) continue;
+    const date = String(startStr).slice(0, 10);
+    if (!grouped[date]) grouped[date] = [];
+    grouped[date].push(ev);
+  }
 
-    if (cat === 'WORKOUT') {
+  const byDate = {};
+  for (const [date, events] of Object.entries(grouped)) {
+    const runs = [];
+    const rides = [];
+    const otherWorkouts = [];
+    const notes = [];
+
+    for (const ev of events) {
+      const cat = String(ev.category || '').toUpperCase();
       const sport = String(ev.type || 'Run');
-      const isRun = sport === 'Run' || sport === 'VirtualRun';
-      const distMeters = Number(ev.distance || ev.distance_target || 0);
-      const distanceKm = distMeters > 0 ? Number((distMeters / 1000).toFixed(1)) : 0;
-      const steps = parseWorkoutDescription(desc, sport);
-      const durMin = ev.moving_time ? Math.round(ev.moving_time / 60) : null;
-      const item = {
-        icuEventId: ev.id,
+      if (cat === 'WORKOUT' || cat.startsWith('RACE')) {
+        if (sport === 'Run' || sport === 'VirtualRun') runs.push(ev);
+        else if (sport === 'Ride' || sport === 'VirtualRide') rides.push(ev);
+        else otherWorkouts.push(ev);
+      } else if (cat === 'NOTE') {
+        notes.push(ev);
+      }
+    }
+
+    const noteText = notes
+      .map((n) => {
+        const t = String(n.name || '').trim();
+        const d = String(n.description || '').trim();
+        return d ? `${t}：${d}` : t;
+      })
+      .filter(Boolean)
+      .join(' ｜ ');
+
+    if (runs.length > 0) {
+      const primary = runs[0];
+      const primaryDesc = String(primary.description || '').trim();
+      const primaryName = String(primary.name || '').trim() || '云端跑步课表';
+      const totalKm = Number(runs.reduce((s, r) => s + inferRunDistanceKm(r), 0).toFixed(1));
+      const runMin = runs.reduce((s, r) => s + (getEventDurationMin(r) || 0), 0);
+      const rideMin = rides.reduce((s, r) => s + (getEventDurationMin(r) || 0), 0);
+      const totalLoad = [...runs, ...rides].reduce((s, e) => s + getEventLoad(e), 0);
+      const isRace = runs.some((r) => String(r.category || '').toUpperCase().startsWith('RACE'));
+
+      let title = primaryName;
+      if (rides.length > 0 && !/鱼雷|骑/.test(title)) {
+        const rMin = rideMin || 45;
+        title = `${title} + 🚴 鱼雷6 Z2 骑行 ${rMin}m`;
+      }
+
+      const steps = [];
+      for (const r of runs) {
+        const rDesc = String(r.description || '').trim();
+        const rSteps = parseWorkoutDescription(rDesc, 'Run');
+        if (rSteps.length) {
+          steps.push(...(rides.length > 0 ? rSteps.map((s) => `🏃 ${s}`) : rSteps));
+        } else if (rDesc) {
+          steps.push(rDesc);
+        }
+      }
+      for (const rd of rides) {
+        const rdName = String(rd.name || '公路车 Z2 交叉有氧').trim();
+        const rdDesc = String(rd.description || '').trim();
+        const rdSteps = parseWorkoutDescription(rdDesc, 'Ride');
+        steps.push(`🚴 ${rdName}`);
+        if (rdSteps.length) steps.push(...rdSteps.map((s) => `🚴 ${s}`));
+      }
+
+      const baseHr = isRace ? '比赛负劈节奏' : inferHrZoneLabel(primaryDesc);
+      const hrZone = rides.length > 0 ? `${baseHr} + 🚴 142~156` : baseHr;
+      const paceRef =
+        rides.length > 0
+          ? `错开半天双练${runMin || rideMin ? `（跑${runMin || '--'}m+骑${rideMin || '--'}m）` : ''}`
+          : isRace
+            ? '比赛正赛日 · 负劈冲刺'
+            : runMin
+              ? `预计约 ${runMin} 分钟`
+              : '按心率控制节奏';
+
+      const syncSummary = `已从 Intervals.icu 云端日历同步${totalLoad ? `（预计负荷 ${totalLoad}）` : ''}。`;
+      byDate[date] = {
+        icuEventId: primary.id,
         date,
-        category: cat,
-        type: isRun ? 'run' : 'strength',
-        title: name || (isRun ? '云端跑步课表' : '云端训练'),
-        distanceKm,
-        hrZone: isRun ? inferHrZoneLabel(desc) : sport === 'Ride' ? '🚴 公路车 Z2 · 142~156 bpm' : '云端训练课表',
-        paceRef: durMin ? `预计约 ${durMin} 分钟` : '按心率控制节奏',
-        steps: steps.length ? steps : desc ? [desc] : [],
-        note: `已从 Intervals.icu 云端日历同步${ev.icu_training_load ? `（预计负荷 ${ev.icu_training_load}）` : ''}。`,
+        category: String(primary.category || 'WORKOUT').toUpperCase(),
+        type: 'run',
+        title,
+        distanceKm: totalKm,
+        hrZone,
+        paceRef,
+        steps,
+        note: noteText ? `${noteText} ${syncSummary}` : syncSummary,
         syncedFromIcu: true,
       };
-      // Workout takes priority over a NOTE on the same date
-      if (byDate[date] && byDate[date].category === 'NOTE') {
-        item.note = `${byDate[date].title}：${byDate[date].rawDesc || ''} ${item.note}`.trim();
-      }
-      byDate[date] = item;
-    } else if (cat === 'NOTE') {
-      const isStrength = /力量|防伤|核心|提踵|臀桥/.test(`${name} ${desc}`);
+    } else if (rides.length > 0 || otherWorkouts.length > 0) {
+      const primary = rides[0] || otherWorkouts[0];
+      const sport = String(primary.type || 'Ride');
+      const isRide = sport === 'Ride' || sport === 'VirtualRide';
+      const desc = String(primary.description || '').trim();
+      const steps = parseWorkoutDescription(desc, sport);
+      const durMin = getEventDurationMin(primary);
+      const load = getEventLoad(primary);
+      const syncSummary = `已从 Intervals.icu 云端日历同步${load ? `（预计负荷 ${load}）` : ''}。`;
+      byDate[date] = {
+        icuEventId: primary.id,
+        date,
+        category: 'WORKOUT',
+        type: 'strength',
+        title: String(primary.name || '').trim() || (isRide ? '公路车 Z2 交叉有氧' : '云端训练'),
+        distanceKm: 0,
+        hrZone: isRide ? '🚴 公路车 Z2 · 142~156 bpm' : '云端训练课表',
+        paceRef: durMin ? `预计约 ${durMin} 分钟` : '按心率控制节奏',
+        steps: steps.length ? steps : desc ? [desc] : [],
+        note: noteText ? `${noteText} ${syncSummary}` : syncSummary,
+        syncedFromIcu: true,
+      };
+    } else if (notes.length > 0) {
+      const primary = notes[0];
+      const name = String(primary.name || '').trim();
+      const desc = String(primary.description || '').trim();
+      const isStrength = /力量|防伤|核心|提踵|臀桥|分腿蹲|平板/.test(`${name} ${desc}`);
       const steps = desc
         ? desc
             .split(/[\/；;\n]/)
             .map((x) => x.trim())
             .filter(Boolean)
         : [];
-      const item = {
-        icuEventId: ev.id,
+      byDate[date] = {
+        icuEventId: primary.id,
         date,
-        category: cat,
+        category: 'NOTE',
         type: isStrength ? 'strength' : 'rest',
         title: name || '训练备忘',
         distanceKm: 0,
@@ -189,18 +318,20 @@ function parseCalendarEvents(rawEvents) {
         rawDesc: desc,
         syncedFromIcu: true,
       };
-      if (!byDate[date]) {
-        byDate[date] = item;
-      } else if (byDate[date].category === 'WORKOUT') {
-        byDate[date].note = `${name}：${desc}`;
-      }
     }
   }
 
   return byDate;
 }
 
-export async function syncIntervalsData({ athleteId, apiKey, daysBack = 30, daysAhead = 35 }) {
+export async function syncIntervalsData({
+  athleteId,
+  apiKey,
+  daysBack = 45,
+  daysAhead = 75,
+  planStartDate = '2026-11-18',
+  planEndDate = '2027-03-05',
+}) {
   const id = (athleteId || '').trim() || '0';
   const key = (apiKey || '').trim();
   if (!key) {
@@ -208,10 +339,12 @@ export async function syncIntervalsData({ athleteId, apiKey, daysBack = 30, days
   }
 
   const today = getTodayStr();
-  const oldestAct = addDays(today, -daysBack);
+  const rollingOldestAct = addDays(today, -daysBack);
+  const oldestAct = planStartDate && planStartDate < rollingOldestAct ? planStartDate : rollingOldestAct;
   const oldestWell = addDays(today, -14);
   const oldestEvt = addDays(today, -7);
-  const newestEvt = addDays(today, daysAhead);
+  const rollingNewestEvt = addDays(today, daysAhead);
+  const newestEvt = planEndDate && planEndDate > rollingNewestEvt ? planEndDate : rollingNewestEvt;
 
   const [rawActivities, rawWellness, rawEvents] = await Promise.all([
     icuFetch(`/athlete/${encodeURIComponent(id)}/activities?oldest=${oldestAct}&newest=${today}`, { apiKey: key }),
