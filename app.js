@@ -1,5 +1,7 @@
 import {
+  DAILY_NUTRITION_ITEMS,
   DEFAULT_STRENGTH_EXERCISES,
+  DORM_PANTRY_TIPS,
   FULL_MARATHON_ROADMAP,
   HR_ZONES,
   INITIAL_CHECKINS,
@@ -43,6 +45,7 @@ function defaultState() {
     strengthMode: 'standard', // 'standard' | 'light'
     strengthRestSec: 45,
     strengthLogs: {}, // { [dateStr]: { [exId]: boolean[] } }
+    nutritionLogs: {}, // { [dateStr]: { [itemId]: boolean } }
     customExercises: [],
     icu: {
       athleteId: '',
@@ -74,6 +77,7 @@ function loadState() {
       checkins: { ...base.checkins, ...(parsed.checkins || {}) },
       customDays: { ...(parsed.customDays || {}) },
       strengthLogs: { ...(parsed.strengthLogs || {}) },
+      nutritionLogs: { ...(parsed.nutritionLogs || {}) },
       customExercises: Array.isArray(parsed.customExercises) ? parsed.customExercises : [],
       icu: { ...base.icu, ...(parsed.icu || {}) },
       wardrobe: {
@@ -692,6 +696,8 @@ function renderToday() {
       ${renderTodayOutfitPreview(day)}
     </section>
 
+    ${renderTodayNutritionCard(selectedDate, day)}
+
     ${weekCardHtml}
 
     <section class="card">
@@ -712,6 +718,46 @@ function renderToday() {
         ).join('')}
       </div>
       <div class="section-label" style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--border);">🚴 鱼雷6公路车区间（最大 202 · 阈值 180）：Z1 ≤141｜<strong>Z2 主力 142~156</strong>｜Z3 157~171｜Z4 172~184 bpm</div>
+    </section>
+  `;
+}
+
+function renderTodayNutritionCard(dateStr, day) {
+  const log = state.nutritionLogs[dateStr] || {};
+  const isHighLoad = day.type === 'run' && Number(day.distanceKm || 0) >= 10;
+  const kcalTarget = isHighLoad ? '2,500~2,800 kcal · 碳水加码' : '2,200~2,400 kcal · 三餐足量';
+  const doneCount = DAILY_NUTRITION_ITEMS.filter((it) => Boolean(log[it.id])).length;
+  const totalCount = DAILY_NUTRITION_ITEMS.length;
+  const pct = Math.round((doneCount / totalCount) * 100);
+
+  return `
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">🍚 今日跑者饮食清单（58kg）</h2>
+        <span class="badge ${doneCount === totalCount ? 'badge-done' : 'badge-run'} tabular">${doneCount}/${totalCount} 项</span>
+      </div>
+      <div class="section-label" style="margin-bottom:8px;">目标热量：<strong>${kcalTarget}</strong> · 蛋白 95~115g</div>
+      <div class="progress-track" style="margin-bottom:10px;"><div class="progress-fill" style="width:${pct}%"></div></div>
+      <div class="nutrition-list">
+        ${DAILY_NUTRITION_ITEMS.map((it) => {
+          const checked = Boolean(log[it.id]);
+          return `
+            <button type="button" class="nutrition-row ${checked ? 'done' : ''}" data-toggle-nutrition="${it.id}">
+              <span class="nutrition-box" aria-hidden="true">${checked ? '✓' : ''}</span>
+              <span class="nutrition-text">
+                <strong class="nutrition-title">${esc(it.title)}</strong>
+                <span class="nutrition-detail">${esc(it.detail)}</span>
+              </span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+      <details class="nutrition-tips">
+        <summary>🛒 宿舍常备 4 样弹药 & 食堂避坑速查</summary>
+        <ul>
+          ${DORM_PANTRY_TIPS.map((t) => `<li>${esc(t)}</li>`).join('')}
+        </ul>
+      </details>
     </section>
   `;
 }
@@ -2028,6 +2074,16 @@ document.addEventListener('click', (e) => {
   // Modal close
   if (target.hasAttribute('data-close-modal')) {
     closeModal();
+    return;
+  }
+
+  // Nutrition checklist toggle
+  if (target.hasAttribute('data-toggle-nutrition')) {
+    const itemId = target.dataset.toggleNutrition;
+    if (!state.nutritionLogs[selectedDate]) state.nutritionLogs[selectedDate] = {};
+    state.nutritionLogs[selectedDate][itemId] = !state.nutritionLogs[selectedDate][itemId];
+    saveState();
+    render();
     return;
   }
 

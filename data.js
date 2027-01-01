@@ -11,6 +11,45 @@ export const HR_ZONES = [
   { zone: 'Z5', name: 'VO2max 间歇（I）', range: '192 ~ 210 bpm', color: '#EA580C', desc: '最大摄氧量拔高区间' },
 ];
 
+export const DAILY_NUTRITION_ITEMS = [
+  {
+    id: 'breakfast',
+    title: '早餐（07:30~09:00）',
+    detail: '2 个包子/馒头+粥 + 2 个水煮蛋 + 250ml 纯奶或豆浆',
+  },
+  {
+    id: 'lunch',
+    title: '午餐主油箱（11:30~13:00）',
+    detail: '大碗白米饭 + 1~2 份荤菜（鸡腿/牛肉/鱼/瘦肉）+ 绿叶青菜',
+  },
+  {
+    id: 'pre-run',
+    title: '跑前加餐（跑前 45~60m）',
+    detail: '1 根香蕉 或 2 片吐司 + 200ml 温水（距上顿 >3.5h 必吃防腿软）',
+  },
+  {
+    id: 'dinner',
+    title: '晚餐（跑前 2~2.5h 吃完）',
+    detail: '首选米饭配菜；吃清汤面/牛肉面必加 2 蛋或加肉、少喝汤',
+  },
+  {
+    id: 'post-run',
+    title: '跑后 30~45m 黄金修复',
+    detail: '1 盒纯奶/酸奶 + 香蕉/小面包/卤蛋 + 400ml 温水',
+  },
+  {
+    id: 'water',
+    title: '全天饮水 ≥ 1.8~2.2 L',
+    detail: '尿液呈浅柠檬黄 = 血容量满格，同配速心率不虚高',
+  },
+];
+
+export const DORM_PANTRY_TIPS = [
+  '🛒 宿舍常备 4 样弹药：整箱纯牛奶 / 香蕉+吐司+即食燕麦 / 即食卤蛋或鸡胸肉肠 / 电解质粉',
+  '🍚 米饭 vs 面条：日常与周六晚长跑前首选米饭+双荤一素；吃面必额外加蛋加肉、少油少汤',
+  '🚫 避坑红线：严禁全天只吃 1 顿出门跑步；跑前 2 小时避开炸鸡/重油麻辣烫/大量红薯豆类',
+];
+
 export const DEFAULT_STRENGTH_EXERCISES = [
   {
     id: 'eccentric-calf',
